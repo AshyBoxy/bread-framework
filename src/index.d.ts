@@ -5,7 +5,8 @@
 // and what the not lazy method is
 
 // Interfaces
-export { default as IConfig, ClientConfig } from "./Interfaces/Config";
+export { default as IConfig } from "./Interfaces/Config";
+export * from "./Interfaces/Config";
 export { default as IGuildConfig } from "./Interfaces/GuildConfig";
 export { default as IModule } from "./Interfaces/Module";
 export { default as BreadMessage, default as Message } from "./Interfaces/Message";
