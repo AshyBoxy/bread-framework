@@ -44,6 +44,8 @@ jobs:
           path: bread-framework.tgz
           archive: false
       - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ $GITHUB_REF_TYPE == branch ]]; then
             gh release create "v$VERSION" bread-framework.tgz --prerelease --target "$GITHUB_SHA" --generate-notes
