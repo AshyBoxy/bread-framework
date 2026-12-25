@@ -1,33 +1,51 @@
 on: push
+permissions:
+  contents: write
 jobs:
-  check_and_build:
+  check_build_release:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repo
-        uses: actions/checkout@v4
-      - name: Install node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22.9'
+          node-version: 24.x
+          check-latest: true
       - name: Install dependencies
-        run: npm ci --include dev
+        run: npm ci
       - name: Check
         run: npm run check
-        if: ${{ ! failure() }}
         continue-on-error: true
+      - name: Set version
+        run: |
+          base=$(node -p "require('./package.json').version")
+          sha="g${GITHUB_SHA::7}"
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [[ $GITHUB_REF_TYPE != tag ]]; then
+            version="$base-p.$GITHUB_RUN_NUMBER.$sha"
+          elif [[ ${GITHUB_REF_NAME#v} =~ $semver ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$base-t-${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}.$sha"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          npm version "$version" --no-git-tag-version --allow-same-version
       - name: Build
         run: npm run build
-        if: ${{ ! failure() }}
-        continue-on-error: true
-      - name: Create artifact
-        id: create
+      - name: Pack
         run: |
-          rm -rf node_modules
-          tar -cf bread-framework.tar.gz ./*
-        if: ${{ ! failure()  }}
+          npm pack
+          mv bread-framework-*.tgz bread-framework.tgz
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: bread-framework.tar.gz
-          path: bread-framework.tar.gz
-        if: ${{ ! failure()  }}
+          path: bread-framework.tgz
+          archive: false
+      - name: Release
+        run: |
+          if [[ $GITHUB_REF_TYPE == branch ]]; then
+            gh release create "v$VERSION" bread-framework.tgz --prerelease --target "$GITHUB_SHA" --generate-notes
+          elif [[ ${GITHUB_REF_NAME#v} == "$VERSION" && $VERSION != *-* ]]; then
+            gh release create "$GITHUB_REF_NAME" bread-framework.tgz --generate-notes
+          else
+            gh release create "$GITHUB_REF_NAME" bread-framework.tgz --prerelease --generate-notes
+          fi
