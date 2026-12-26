@@ -87,6 +87,12 @@ export default new EventHandler(Events.InteractionCreate, (bot) => async (int): 
                 case ArgumentType.Number:
                     args.add(arg, int.options.getNumber(argName) ?? (<NumericArgument<ArgumentType.Number>>arg).getDefaultValue());
                     break;
+                case ArgumentType.Channel:
+                    args.add(arg, int.options.getChannel(argName) ?? undefined);
+                    break;
+                case ArgumentType.Role:
+                    args.add(arg, int.options.getRole(argName) ?? undefined);
+                    break;
                 default:
                     bot.logger.warn(`Unknown argument type ${arg.type} for ${Command.getArgumentName(arg)} in ${command.getName()}`);
                     break;

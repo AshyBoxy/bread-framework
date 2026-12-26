@@ -396,6 +396,8 @@ class BreadClient extends Client<true> {
         }
 
         // TODO: be more thorough
+        // - number ranges
+        // - channel type restrictions
         return true;
     }
 

@@ -1,6 +1,6 @@
 import { Events } from "discord.js";
 import { BreadClient, BreadMessage, Command, EventHandler, IGuildConfig, MessageContext, strings } from "../..";
-import { Argument, ArgumentType, FlagArgument, NumericArgument, ParsedArguments } from "../Classes/Arguments";
+import { Argument, ArgumentType, DefaultingArgument, FlagArgument, MessageSupportedArgumentTypes, ParsedArguments } from "../Classes/Arguments";
 import * as utils from "../Utils";
 import { runHooks } from "../Utils/hooks";
 import { userRegex } from "../Utils/mentions";
@@ -75,10 +75,12 @@ async function parseArguments(bot: BreadClient, command: Command, message: strin
 
     const userArgs = command.args.filter((x) => x.type === ArgumentType.User);
     const flagArgs = <FlagArgument[]>command.args.filter((x) => x.type === ArgumentType.Flag);
+    // should strings be included in the unsupported argument handling? i don't think there's any reason they aren't set to their defaults
     const stringArgs = command.args.filter((x) => x.type === ArgumentType.String);
     const greedyStringArg = command.args.filter((x) => x.type === ArgumentType.GreedyString)[0];
-    const integerArgs = <NumericArgument<ArgumentType.Integer>[]>command.args.filter((x) => x.type === ArgumentType.Integer);
-    const numberArgs = <NumericArgument<ArgumentType.Number>[]>command.args.filter((x) => x.type === ArgumentType.Number);
+    // const integerArgs = <NumericArgument<ArgumentType.Integer>[]>command.args.filter((x) => x.type === ArgumentType.Integer);
+    // const numberArgs = <NumericArgument<ArgumentType.Number>[]>command.args.filter((x) => x.type === ArgumentType.Number);
+    const unsupportedArgs = command.args.filter((x) => !MessageSupportedArgumentTypes.includes(x.type) && x.type !== ArgumentType.String);
     let mentionArg: Argument<ArgumentType.Mention> | undefined = command.args.filter((x) => x.type === ArgumentType.Mention)[0];
 
     const stringSplit = message.split("\"");
@@ -126,10 +128,17 @@ async function parseArguments(bot: BreadClient, command: Command, message: strin
     // TODO:
     // strings
     // integers and numbers
-    for (const a of [...integerArgs, ...numberArgs]) {
-        const def = a.getDefaultValue();
-        if (def === null && a.required) throw new Error("Got required numeric argument in messageCreate");
-        args.add(a, def);
+    // for (const a of [...integerArgs, ...numberArgs]) {
+    //     const def = a.getDefaultValue();
+    //     if (def === null && a.required) throw new Error("Got required numeric argument in messageCreate");
+    //     args.add(a, def);
+    // }
+    for (const a of unsupportedArgs) {
+        const defA = <DefaultingArgument<never>><never>a;
+        let def = null;
+        if (defA.getDefaultValue) def = defA.getDefaultValue();
+        if (def === null && a.required) throw new Error(`Got required unsupported argument of type ${a.type} in messageCreate`);
+        args.add(a, def ?? undefined);
     }
 
     // leftover

@@ -1,11 +1,11 @@
 import { ApplicationIntegrationType, InteractionContextType } from "discord-api-types/v10";
-import { ApplicationCommandOptionBase, PermissionResolvable, SlashCommandBooleanOption, SlashCommandBuilder, SlashCommandIntegerOption, SlashCommandNumberOption, SlashCommandStringOption, SlashCommandUserOption } from "discord.js";
+import { ApplicationCommandOptionBase, PermissionResolvable, SlashCommandBooleanOption, SlashCommandBuilder, SlashCommandChannelOption, SlashCommandIntegerOption, SlashCommandNumberOption, SlashCommandRoleOption, SlashCommandStringOption, SlashCommandUserOption } from "discord.js";
 import { strings } from "..";
 import { ComponentInteractionBasedContext, Context, ModalSubmitBasedContext } from "../Interfaces/Context";
 import IGeneralCommandData from "../Interfaces/GeneralCommandData";
 import ILogger from "../Interfaces/Logger";
 import IModule from "../Interfaces/Module";
-import { Argument, ArgumentsBuilder, ArgumentType, NumericArgument, ParsedArguments } from "./Arguments";
+import { Argument, ArgumentsBuilder, ArgumentType, ChannelArgument, MessageSupportedArgumentTypes, NumericArgument, ParsedArguments } from "./Arguments";
 import Client from "./Client";
 
 export type run = (this: Command, bot: Client, ctx: Context, args: ParsedArguments) => number | void | Promise<number | void>;
@@ -125,14 +125,14 @@ class Command implements IGeneralCommandData {
         this.updateNs();
         if (this.#data.args instanceof ArgumentsBuilder) {
             this.args = this.#data.args.build(this);
-            // TODO: implement integer and number args in messageCreate
             if (!this.interactionOnly)
-                for (const arg of this.args)
-                    if (arg.type === ArgumentType.Integer || arg.type === ArgumentType.Number)
-                        if (arg.required) {
-                            this.interactionOnly = true;
-                            this.tmpUnsupportedMessageArgs = true;
-                        }
+                for (const arg of this.args) {
+                    if (MessageSupportedArgumentTypes.includes(arg.type)) continue;
+                    if (arg.required) {
+                        this.interactionOnly = true;
+                        this.tmpUnsupportedMessageArgs = true;
+                    }
+                }
         }
     }
 
@@ -206,6 +206,20 @@ class Command implements IGeneralCommandData {
                     if (arg.minimum !== null) option.setMinValue(arg.minimum);
                     if (arg.maximum !== null) option.setMaxValue(arg.maximum);
                     slashCommand.addNumberOption(option);
+                    break;
+                }
+                case ArgumentType.Channel: {
+                    if (!(arg instanceof ChannelArgument)) break;
+                    const option = new SlashCommandChannelOption();
+                    this.setCommonSlashCommandOptions(arg, option, args);
+                    if (arg.channelTypes) option.addChannelTypes(...arg.channelTypes);
+                    slashCommand.addChannelOption(option);
+                    break;
+                }
+                case ArgumentType.Role: {
+                    const option = new SlashCommandRoleOption();
+                    this.setCommonSlashCommandOptions(arg, option, args);
+                    slashCommand.addRoleOption(option);
                     break;
                 }
 

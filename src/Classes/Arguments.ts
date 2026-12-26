@@ -1,6 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { User as DiscordUser } from "discord.js";
+import { ChannelType, CommandInteractionOptionResolver, Role as DiscordRole, User as DiscordUser } from "discord.js";
 import { Command } from "..";
+
+export type InteractionChannelTypes<T extends ChannelType = ChannelType> = NonNullable<ReturnType<typeof CommandInteractionOptionResolver.prototype.getChannel<T>>>;
+const TextChannelTypes = <const>[ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread] satisfies readonly ChannelType[];
+type TextChannelType = typeof TextChannelTypes[number];
+type TextChannel = InteractionChannelTypes<TextChannelType>;
+// how overcomplicated are these types?
+
+function isTextChannel(channel: InteractionChannelTypes): channel is TextChannel {
+    return TextChannelTypes.some((x) => x === channel.type);
+}
 
 export enum ArgumentType {
     User,
@@ -16,10 +26,14 @@ export enum ArgumentType {
      */
     Mention,
     Integer,
-    Number
+    Number,
+    Channel,
+    Role
 }
 
 export type NumericArgumentType = ArgumentType.Integer | ArgumentType.Number;
+
+export const MessageSupportedArgumentTypes = [ArgumentType.User, ArgumentType.GreedyString, ArgumentType.Flag, ArgumentType.Mention];
 
 export interface ArgumentTypeValues {
     [ArgumentType.User]: DiscordUser;
@@ -29,6 +43,8 @@ export interface ArgumentTypeValues {
     [ArgumentType.Mention]: DiscordUser;
     [ArgumentType.Integer]: number;
     [ArgumentType.Number]: number;
+    [ArgumentType.Channel]: InteractionChannelTypes;
+    [ArgumentType.Role]: DiscordRole;
 }
 
 export class Argument<type extends ArgumentType = any> {
@@ -65,6 +81,12 @@ export class FlagArgument extends BaseDefaultingArgument<ArgumentType.Flag> {
 export class NumericArgument<type extends NumericArgumentType> extends BaseDefaultingArgument<type> {
     constructor(type: type, id: string, required: boolean, public minimum: number | null = null, public maximum: number | null = null, defVal: number | null) {
         super(type, id, required, defVal);
+    }
+}
+
+export class ChannelArgument<ChannelTypes extends ChannelType> extends Argument<ArgumentType.Channel> {
+    constructor(id: string, required: boolean, public channelTypes?: readonly ChannelTypes[]) {
+        super(ArgumentType.Channel, id, required);
     }
 }
 
@@ -109,6 +131,21 @@ export class ArgumentsBuilder {
 
     addNumber(id?: string, required = false, minimum: number | null = null, maximum: number | null = null, defVal: number | null = null): this {
         this.args.push(new NumericArgument(ArgumentType.Number, id || "", required, minimum, maximum, defVal));
+        return this;
+    }
+
+    addChannel(id?: string, required = false, channelTypes?: readonly ChannelType[]): this {
+        this.args.push(new ChannelArgument(id || "", required, channelTypes));
+        return this;
+    }
+
+    addTextChannel(id?: string, required = false): this {
+        this.args.push(new ChannelArgument(id || "", required, TextChannelTypes));
+        return this;
+    }
+
+    addRole(id?: string, required = false): this {
+        this.args.push(new Argument(ArgumentType.Role, id || "", required));
         return this;
     }
 
@@ -206,6 +243,41 @@ export class ParsedArguments {
     getNumberOrThrow(id?: string): number {
         const val = this.getNumber(id, null);
         if (val === null) throw new Error(`Number argument ${id ?? "(no id)"} not found`);
+        return val;
+    }
+
+    getChannel(id?: string): ArgumentTypeValues[ArgumentType.Channel] | undefined {
+        if (id) return this.args.find((x) => x.type === ArgumentType.Channel && x.arg.id === id || x.arg.originalId === id)?.value;
+        return this.args.find((x) => x.type === ArgumentType.Channel)?.value;
+    }
+
+    getChannelOrThrow(id?: string): ArgumentTypeValues[ArgumentType.Channel] {
+        const val = this.getChannel(id);
+        if (!val) throw new Error(`Channel argument ${id ?? "(no id)"} not found`);
+        return val;
+    }
+
+    getTextChannel(id?: string): TextChannel | undefined {
+        const channel = this.getChannel(id);
+        if (!channel) return undefined;
+        if (!isTextChannel(channel)) throw new Error(`Channel argument ${id ?? "(no id)"} is not a text channel`);
+        return channel;
+    }
+
+    getTextChannelOrThrow(id?: string): TextChannel {
+        const channel = this.getTextChannel(id);
+        if (!channel) throw new Error(`Text channel argument ${id ?? "(no id)"} not found`);
+        return channel;
+    }
+
+    getRole(id?: string): ArgumentTypeValues[ArgumentType.Role] | undefined {
+        if (id) return this.args.find((x) => x.type === ArgumentType.Role && x.arg.id === id || x.arg.originalId === id)?.value;
+        return this.args.find((x) => x.type === ArgumentType.Role)?.value;
+    }
+
+    getRoleOrThrow(id?: string): ArgumentTypeValues[ArgumentType.Role] {
+        const val = this.getRole(id);
+        if (!val) throw new Error(`Role argument ${id ?? "(no id)"} not found`);
         return val;
     }
 }
