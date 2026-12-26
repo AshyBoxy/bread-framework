@@ -58,6 +58,7 @@ class BreadClient extends Client<true> {
 
     logger: ILogger;
 
+    eventPaths: string[] = [];
     moduleSearchPaths: string[] = [];
     hooks: HooksType = {};
 
@@ -81,6 +82,8 @@ class BreadClient extends Client<true> {
 
         this.logger = new logger(this.config.logging || {});
 
+        this.addEventPath(BreadClient.BuiltInEventPath);
+        if (this.config.eventsPath) this.addEventPath(this.config.eventsPath);
         this.addModuleSearchPath(BreadClient.BuiltInCommandsPath);
         if (this.config.commandsPath) this.addModuleSearchPath(this.config.commandsPath);
 
@@ -94,6 +97,11 @@ class BreadClient extends Client<true> {
         setHookLogger(this.logger);
 
         if (config.token) this.rest.setToken(config.token);
+    }
+
+    addEventPath(p: string): void {
+        if (this.setupDone) throw new Error("Cannot add event paths after setup");
+        this.eventPaths.unshift(p);
     }
 
     addModuleSearchPath(p: string): void {
@@ -131,10 +139,12 @@ class BreadClient extends Client<true> {
 
         const events: string[] = [];
         type eventFile = { path: string, dir: string; };
-        const eventFiles: eventFile[] = [
-            ...this.config.eventsPath ? readdirSync(this.config.eventsPath).map((x) => ({ path: x, dir: <string>this.config.eventsPath })) : [],
-            ...readdirSync(BreadClient.BuiltInEventPath).map((x) => ({ path: x, dir: BreadClient.BuiltInEventPath }))
-        ].filter((x: eventFile) => validFileRegex.test(x.path));
+        const eventFiles: eventFile[] = [];
+        for (const searchPath of this.eventPaths) {
+            const files = readdirSync(searchPath, { recursive: true, encoding: "utf8" });
+            const eFiles = files.filter((x) => validFileRegex.test(x)).map((x) => ({ path: x, dir: searchPath }));
+            eventFiles.push(...eFiles);
+        }
 
         for (const eventFile of eventFiles) {
             const event: EventHandler<keyof ClientEvents> = (await import(path.join(eventFile.dir, eventFile.path))).default;
