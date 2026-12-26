@@ -12,6 +12,7 @@ export { default as IModule } from "./Interfaces/Module";
 export { default as BreadMessage, default as Message } from "./Interfaces/Message";
 export { default as Database } from "./Interfaces/Database";
 export * from "./Interfaces/Context";
+export { BreadUserDBs } from "./Classes/Client";
 
 export { TranslationData } from "./strings";
 
